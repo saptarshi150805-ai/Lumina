@@ -14,7 +14,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
       - name: Debug APK (always)
         run: chmod +x gradlew && ./gradlew assembleDebug
       - name: Signed release build (only when the signing secrets exist)
