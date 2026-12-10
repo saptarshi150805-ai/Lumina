@@ -1,0 +1,41 @@
+name: Build APK and AAB
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      JAMENDO_CLIENT_ID: ${{ secrets.JAMENDO_CLIENT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Debug APK (always)
+        run: chmod +x gradlew && ./gradlew assembleDebug
+      - name: Signed release build (only when the signing secrets exist)
+        env:
+          KEYSTORE_B64: ${{ secrets.LUMINA_KEYSTORE_B64 }}
+          LUMINA_KEYSTORE_PASSWORD: ${{ secrets.LUMINA_KEYSTORE_PASSWORD }}
+          LUMINA_KEY_ALIAS: ${{ secrets.LUMINA_KEY_ALIAS }}
+          LUMINA_KEY_PASSWORD: ${{ secrets.LUMINA_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/lumina.jks"
+            export LUMINA_KEYSTORE="$RUNNER_TEMP/lumina.jks"
+            ./gradlew assembleRelease bundleRelease
+          else
+            echo "No signing secrets set, skipping the release build."
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lumina-builds
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/release/app-release.apk
+            app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: ignore
