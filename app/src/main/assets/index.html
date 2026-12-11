@@ -1166,6 +1166,15 @@ const SRC = {
     for (const x of d.results || []) if (x.audio) o.push(jmT(x));
     return o; } }
 };
+/* YouTube: results open in the YouTube app, so they are never saved to the library */
+const yk = () => window.LuminaNative && LuminaNative.youtubeKey ? String(LuminaNative.youtubeKey()) : '';
+const unent = s => new DOMParser().parseFromString(s, 'text/html').documentElement.textContent;
+async function ytSearch(v, my) {
+  await new Promise(r => setTimeout(r, 900)); /* wait for typing to stop, to save quota */
+  if (my !== wseq) return [];
+  const d = await getj('https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoCategoryId=10&maxResults=8&q=' + encodeURIComponent(v) + '&key=' + encodeURIComponent(yk()), AbortSignal.timeout(8000));
+  return (d.items || []).map(x => ({ yt: x.id.videoId, key: 'yt:' + x.id.videoId, n: unent(x.snippet.title), a: unent(x.snippet.channelTitle), img: x.snippet.thumbnails.default.url }));
+}
 /* a web song gets a library id the first time the user plays, likes or adds it */
 function wid(t, make) {
   for (const k in S.web) if (S.web[k].key === t.key) {
@@ -1180,6 +1189,7 @@ function wid(t, make) {
   save(); return id;
 }
 function wrow(t, i, l) {
+  if (t.yt) return '<div class="row fx" data-act="wplay" data-i="' + i + '"><img src="' + esc(t.img) + '" alt="" width="48" height="48" style="border-radius:10px;object-fit:cover"><div class="rt"><b>' + esc(t.n) + '</b><span>' + esc(t.a) + ' · YouTube</span></div></div>';
   const id = wid(t, false), on = id != null && S.liked.indexOf(id) >= 0, L = ' data-l="' + (l || '') + '"';
   return '<div class="row fx" data-act="wplay" data-i="' + i + '"' + L + ' data-id="' + (id == null ? '' : id) + '"><div class="art s48" style="' + aS({ h: hueOf(t.al || t.a), g: t.g, img: t.img, al: t.al, a: t.a, n: t.n }) + '">' + eq + '</div><div class="rt"><b>' + esc(t.n) + '</b><span>' + esc(t.a) + ' · ' + esc(t.lic) + ' · ' + esc(t.src) + '</span></div><button class="ib' + (on ? ' on' : '') + '" data-act="wlike" data-i="' + i + '"' + L + ' aria-label="Like">' + icon(on ? 'heartf' : 'heart') + '</button><button class="ib" data-act="wadd" data-i="' + i + '"' + L + ' aria-label="Add to playlist">' + icon('plus') + '</button></div>';
 }
@@ -1195,10 +1205,11 @@ async function searchWeb(v) {
   v = v.trim(); const my = ++wseq;
   if (v.length < 2) { W = []; renderWeb(); return; }
   const on = []; for (const k in SRC) if (S.src[k]) on.push(k);
-  if (!on.length) { renderWeb('Online sources are off. Turn some on in your profile.'); return; }
+  if (!on.length && !yk()) { renderWeb('Online sources are off. Turn some on in your profile.'); return; }
   renderWeb('Searching online...');
   const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 9000), res = [];
   for (const k of on) res.push((async () => { try { return { ok: true, r: await SRC[k].get(v, ctl.signal) }; } catch (e) { return { ok: false, r: [] }; } })());
+  if (yk()) res.push(ytSearch(v, my).then(r => ({ ok: true, r: r }), () => ({ ok: false, r: [] })));
   const done = await Promise.all(res);
   clearTimeout(tm); if (my !== wseq) return;
   W = []; let fails = 0, more = true;
@@ -1208,6 +1219,7 @@ async function searchWeb(v) {
 }
 async function webPlay(i, l) {
   const t = (l === 'g' ? GW : W)[i]; if (!t) return;
+  if (t.yt) { AU.pause(); location.href = 'https://www.youtube.com/watch?v=' + encodeURIComponent(t.yt); return; }
   if (!t.url && t.ia) { toast('Finding the audio file...'); try { await SRC.ia.resolve(t); } catch (e) {} }
   if (!t.url) { toast('No playable audio found for this one'); return; }
   const id = wid(t, true); playTrack(id, [id], true);

@@ -61,6 +61,11 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public String youtubeKey() {
+            return BuildConfig.YOUTUBE_KEY;
+        }
+
+        @JavascriptInterface
         public String jamendoId() {
             return BuildConfig.JAMENDO_ID;
         }
